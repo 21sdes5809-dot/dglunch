@@ -1,6 +1,5 @@
 # main.py
-# '두근두근 급식실' 스트림릿 앱 (서버 메모리 공유 + 인기/비인기 카드 + 댓글 펼치기/접기)
-# 글자 겹침 수정 버전
+# '두근두근 급식실' 스트림릿 앱 (서버 메모리 공유 + 인기/비인기 카드 + 댓글 + 다크모드)
 # 실행 방법(내 컴퓨터): streamlit run main.py
 
 import threading
@@ -11,10 +10,65 @@ import streamlit as st
 # 1. 페이지 기본 설정
 st.set_page_config(page_title="두근두근 급식실", page_icon="💙")
 
-# 2. 디자인과 효과 (CSS)
-st.markdown(
+# 2. 다크모드 스위치 (CSS를 넣기 전에 먼저 상태를 알아야 해서 맨 위에 둡니다)
+_, toggle_col = st.columns([3, 1])
+with toggle_col:
+    dark = st.toggle("🌙 다크모드", key="dark_mode")
+
+# 3. 색상 변수 정하기
+# 다크모드 여부에 따라 색 이름(변수)의 값만 바꿉니다.
+# 아래 CSS에서는 var(--bg)처럼 이름으로 색을 가져다 씁니다.
+if dark:
+    theme_vars = """
+    :root {
+        --bg: #0F1724;
+        --card: #1B2433;
+        --card-border: #2C3B52;
+        --title: #7FB2F5;
+        --title-shadow: #1B2433;
+        --heading: #8FBFFF;
+        --sub: #8FBFFF;
+        --text: #E6EEF8;
+        --input-bg: #121B2B;
+        --comment-bg: #223049;
+        --comment-old-bg: #1A2335;
+        --comment-border: #3A7BD5;
+        --comment-old-border: #3B4F6E;
+        --comment-nick: #8FBFFF;
+        --comment-time: #8A9BB0;
+        --comment-text: #E6EEF8;
+        --toggle-bg: #2C3B52;
+        --toggle-text: #CFE2FA;
+        --toggle-shadow: #1B2433;
+    }
     """
-<style>
+else:
+    theme_vars = """
+    :root {
+        --bg: #F0F7FF;
+        --card: #FFFFFF;
+        --card-border: #D6E6FA;
+        --title: #1E56A0;
+        --title-shadow: #D6E6FA;
+        --heading: #2F6DB5;
+        --sub: #3A7BD5;
+        --text: #1E3A5F;
+        --input-bg: #FFFFFF;
+        --comment-bg: #EAF3FF;
+        --comment-old-bg: #F4F8FD;
+        --comment-border: #3A7BD5;
+        --comment-old-border: #A9C8EE;
+        --comment-nick: #1E56A0;
+        --comment-time: #8A9BB0;
+        --comment-text: #1E3A5F;
+        --toggle-bg: #D6E6FA;
+        --toggle-text: #1E56A0;
+        --toggle-shadow: #A9C8EE;
+    }
+    """
+
+# 4. 디자인과 효과 (CSS)
+static_css = """
 @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
 
 /* 앱 전체 글자에 폰트 적용 (아이콘용 span은 제외!) */
@@ -23,39 +77,69 @@ html, body, .stApp, .stApp p, .stApp div, .stApp button, .stApp h1, .stApp h2, .
     font-family: 'Jua', sans-serif;
 }
 
-/* [겹침 수정 1] 아이콘은 원래 아이콘 폰트로 되돌려서 글자로 보이지 않게 함 */
+/* 아이콘은 원래 아이콘 폰트로 */
 .stApp [data-testid="stIconMaterial"],
 .stApp .material-icons,
 .stApp [class*="material-symbols"] {
     font-family: "Material Symbols Rounded", "Material Icons" !important;
 }
 
-/* 펼침 칸 제목이 길어도 겹치지 않게 줄 간격 확보 */
+/* ---------- 다크모드 대응: 배경과 기본 글자색 ---------- */
+.stApp { background-color: var(--bg); color: var(--text); }
+[data-testid="stHeader"] { background: transparent; }
+.stApp p, .stApp label, .stApp li,
+.stApp [data-testid="stWidgetLabel"] p,
+.stApp [data-testid="stCaptionContainer"] {
+    color: var(--text);
+}
+
+/* 입력칸 */
+.stApp div[data-baseweb="input"],
+.stApp div[data-baseweb="input"] > div {
+    background-color: var(--input-bg);
+    border-radius: 10px;
+}
+.stApp input {
+    color: var(--text) !important;
+    -webkit-text-fill-color: var(--text);
+}
+.stApp input::placeholder { color: #8A9BB0 !important; -webkit-text-fill-color: #8A9BB0; }
+
+/* 댓글 펼침 칸(expander) */
+[data-testid="stExpander"] details {
+    background-color: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+}
 [data-testid="stExpander"] summary {
     line-height: 1.6;
     gap: 8px;
 }
+[data-testid="stExpander"] summary p,
+[data-testid="stExpander"] summary span { color: var(--text); }
 
-.stApp { background-color: #F0F7FF; }
+/* 댓글 폼 테두리 */
+[data-testid="stForm"] { border-color: var(--card-border); }
 
 h1 {
-    color: #1E56A0;
+    color: var(--title);
     text-align: center;
     font-size: 4rem !important;
     font-weight: 400 !important;
     letter-spacing: 2px;
-    text-shadow: 2px 3px 0 #D6E6FA;
+    text-shadow: 2px 3px 0 var(--title-shadow);
 }
-h2, h3 { color: #2F6DB5; }
+h2, h3 { color: var(--heading); }
 
 div[data-testid="stHorizontalBlock"] h3 {
     font-size: 1.8rem !important;
     font-weight: 400 !important;
+    color: var(--heading);
 }
 
 .sub-title {
     text-align: center;
-    color: #3A7BD5;
+    color: var(--sub);
     font-size: 1.6rem;
     margin-bottom: 1.5rem;
 }
@@ -106,6 +190,7 @@ div[data-testid="stHorizontalBlock"] h3 {
     margin-bottom: 1.5rem;
     border: 3px solid rgba(255, 255, 255, 0.6);
 }
+.popular-box div, .popular-box span { color: white; }
 
 .popular-box::after {
     content: "";
@@ -161,19 +246,22 @@ div[data-testid="stHorizontalBlock"] h3 {
 
 /* ---------- 메뉴 한 줄 카드 ---------- */
 div[data-testid="stHorizontalBlock"] {
-    background-color: white;
+    background-color: var(--card);
     padding: 10px 14px;
     border-radius: 14px;
-    border: 1px solid #D6E6FA;
+    border: 1px solid var(--card-border);
     align-items: center;
     margin-bottom: 8px;
 }
 
-/* 인기/비인기 카드가 들어있는 줄은 흰색 배경 카드 모양을 없앰 */
-div[data-testid="stHorizontalBlock"]:has(.popular-box) {
+/* 인기/비인기 카드 줄과 다크모드 스위치 줄은 카드 모양을 없앰 */
+div[data-testid="stHorizontalBlock"]:has(.popular-box),
+div[data-testid="stHorizontalBlock"]:has([data-testid="stToggle"]) {
     background-color: transparent;
     border: none;
     padding: 0;
+}
+div[data-testid="stHorizontalBlock"]:has(.popular-box) {
     align-items: stretch;
 }
 
@@ -189,6 +277,8 @@ div[data-testid="stFormSubmitButton"] > button {
     box-shadow: 0 5px 0 #1E56A0;
     transition: transform 0.1s, box-shadow 0.1s, background-color 0.2s;
 }
+div.stButton > button p,
+div[data-testid="stFormSubmitButton"] > button p { color: white; }
 div.stButton > button:hover,
 div[data-testid="stFormSubmitButton"] > button:hover {
     background-color: #5FA8F5;
@@ -208,47 +298,46 @@ div[data-testid="stFormSubmitButton"] > button:active {
     background-color: #8A9BB0;
     box-shadow: 0 5px 0 #5F6F82;
 }
-[class*="st-key-dislike_"] button:hover {
-    background-color: #A3B1C2;
-}
+[class*="st-key-dislike_"] button:hover { background-color: #A3B1C2; }
 [class*="st-key-dislike_"] button:active {
     background-color: #5F6F82;
     box-shadow: 0 0 0 #5F6F82;
 }
 
-/* ---------- 댓글 펼치기/접기 버튼: 작고 연한 파랑 ---------- */
+/* ---------- 댓글 펼치기/접기 버튼 ---------- */
 [class*="st-key-toggle_"] button {
-    background-color: #D6E6FA;
-    color: #1E56A0;
-    box-shadow: 0 3px 0 #A9C8EE;
+    background-color: var(--toggle-bg);
+    color: var(--toggle-text);
+    box-shadow: 0 3px 0 var(--toggle-shadow);
     font-size: 1rem;
     padding: 4px 14px;
 }
+[class*="st-key-toggle_"] button p { color: var(--toggle-text); }
 [class*="st-key-toggle_"] button:hover {
-    background-color: #C2DAF7;
-    color: #1E56A0;
+    background-color: var(--toggle-shadow);
+    color: var(--toggle-text);
 }
 [class*="st-key-toggle_"] button:active {
-    background-color: #A9C8EE;
-    color: #1E56A0;
-    box-shadow: 0 0 0 #A9C8EE;
+    background-color: var(--toggle-shadow);
+    color: var(--toggle-text);
+    box-shadow: 0 0 0 var(--toggle-shadow);
 }
 
-/* ---------- 댓글 영역 (겹침 수정 2: 줄 나누기 + 줄 간격) ---------- */
+/* ---------- 댓글 영역 ---------- */
 .comment-item {
     display: block;
-    background-color: #EAF3FF;
-    border-left: 4px solid #3A7BD5;
+    background-color: var(--comment-bg);
+    border-left: 4px solid var(--comment-border);
     border-radius: 8px;
     padding: 10px 14px;
     margin-bottom: 8px;
-    color: #1E3A5F;
+    color: var(--comment-text);
     line-height: 1.6;
-    overflow-wrap: anywhere;      /* 긴 글이 칸 밖으로 넘치거나 겹치지 않게 줄바꿈 */
+    overflow-wrap: anywhere;
 }
 .comment-old {
-    background-color: #F4F8FD;
-    border-left-color: #A9C8EE;
+    background-color: var(--comment-old-bg);
+    border-left-color: var(--comment-old-border);
 }
 .comment-head {
     display: flex;
@@ -257,21 +346,21 @@ div[data-testid="stFormSubmitButton"] > button:active {
     margin-bottom: 4px;
     line-height: 1.4;
 }
-.comment-nick { color: #1E56A0; font-weight: bold; font-size: 1.05rem; }
-.comment-time { color: #8A9BB0; font-size: 0.85rem; }
-.comment-body { font-size: 1.1rem; line-height: 1.6; }
+.comment-nick { color: var(--comment-nick); font-weight: bold; font-size: 1.05rem; }
+.comment-time { color: var(--comment-time); font-size: 0.85rem; }
+.comment-body { color: var(--comment-text); font-size: 1.1rem; line-height: 1.6; }
 
 img { border-radius: 12px; }
-</style>
-    """,
-    unsafe_allow_html=True,
-)
+"""
 
-# 3. 앱 제목
+# 색상 변수 + 나머지 CSS를 합쳐서 한 번에 적용
+st.markdown(f"<style>{theme_vars}{static_css}</style>", unsafe_allow_html=True)
+
+# 5. 앱 제목
 st.title("두근두근 급식실")
 st.markdown('<div class="sub-title">12월 3일(목) 점심 메뉴</div>', unsafe_allow_html=True)
 
-# 4. 점심 메뉴와 그림 주소
+# 6. 점심 메뉴와 그림 주소
 menu_images = {
     "친환경잡곡밥": "https://greatsong.github.io/screens/meal/d/c53d23e437.webp",
     "꿀호떡": "https://greatsong.github.io/screens/meal/d/59b516dc57.webp",
@@ -288,7 +377,7 @@ MAX_COMMENT = 100    # 댓글 최대 글자 수
 SHOW_RECENT = 3      # 처음에 보여 줄 최신 댓글 개수
 
 
-# 5. 모든 접속자가 함께 쓰는 서버 저장소 만들기
+# 7. 모든 접속자가 함께 쓰는 서버 저장소 만들기
 @st.cache_resource
 def get_shared_votes():
     return {
@@ -301,12 +390,12 @@ def get_shared_votes():
 
 votes = get_shared_votes()
 
-# 5-1. 메뉴별 '이전 댓글 펼침 여부'를 접속자마다 따로 기억하기 (처음엔 모두 접힘)
+# 메뉴별 '이전 댓글 펼침 여부'를 접속자마다 따로 기억하기 (처음엔 모두 접힘)
 if "expanded" not in st.session_state:
     st.session_state["expanded"] = {menu: False for menu in menu_images}
 
 
-# 6. 버튼을 눌렀을 때 실행될 함수들
+# 8. 버튼을 눌렀을 때 실행될 함수들
 def add_vote(menu_name, kind):
     with votes["lock"]:
         votes[kind][menu_name] += 1
@@ -333,7 +422,6 @@ def escape_html(s):
 
 def comment_html(c, old=False):
     # 댓글 하나를 보기 좋은 상자(HTML)로 만들어 줌
-    # 윗줄: 닉네임 + 시간 / 아랫줄: 댓글 내용 (줄을 따로 나눠 겹침 방지)
     css = "comment-item comment-old" if old else "comment-item"
     return (
         f'<div class="{css}">'
@@ -346,11 +434,11 @@ def comment_html(c, old=False):
     )
 
 
-# 7. 현재 표 수 (모든 접속자의 표가 합쳐진 값)
+# 9. 현재 표 수 (모든 접속자의 표가 합쳐진 값)
 hearts = votes["hearts"]
 dislikes = votes["dislikes"]
 
-# 8. 오늘의 인기 메뉴 / 비인기 메뉴 카드 만들기
+# 10. 오늘의 인기 메뉴 / 비인기 메뉴 카드 만들기
 sparkles = (
     '<span class="sparkle sp1">✨</span>'
     '<span class="sparkle sp2">⭐</span>'
@@ -398,17 +486,17 @@ else:
         + "</div>"
     )
 
-# 9. 두 카드를 한 줄에 나란히 보여주기
+# 11. 두 카드를 한 줄에 나란히 보여주기
 card_left, card_right = st.columns(2)
 with card_left:
     st.markdown(popular_html, unsafe_allow_html=True)
 with card_right:
     st.markdown(unpopular_html, unsafe_allow_html=True)
 
-# 10. 다른 친구들의 표와 댓글을 다시 불러오는 새로고침 버튼
+# 12. 다른 친구들의 표와 댓글을 다시 불러오는 새로고침 버튼
 st.button("🔄 다른 친구들의 표·댓글 새로고침", key="refresh")
 
-# 11. 메뉴를 한 줄씩 보여주기 (+ 줄 아래에 댓글 칸)
+# 13. 메뉴를 한 줄씩 보여주기 (+ 줄 아래에 댓글 칸)
 for menu, image_url in menu_images.items():
     col_img, col_name, col_heart, col_dislike = st.columns([1, 2, 1, 1])
 
@@ -447,7 +535,7 @@ for menu, image_url in menu_images.items():
             recent = newest_first[:SHOW_RECENT]   # 최신 3개
             older = newest_first[SHOW_RECENT:]    # 나머지(이전 댓글)
 
-            # (1) 최신 댓글 3개는 항상 보여 주기
+            # (1) 최신 댓글은 항상 보여 주기
             for c in recent:
                 st.markdown(comment_html(c), unsafe_allow_html=True)
 
@@ -461,7 +549,7 @@ for menu, image_url in menu_images.items():
                 )
                 st.button(
                     label,
-                    key=f"toggle_{menu}",   # toggle_ 로 시작해야 연한 파랑 CSS가 적용돼요
+                    key=f"toggle_{menu}",
                     on_click=toggle_expand,
                     args=(menu,),
                 )

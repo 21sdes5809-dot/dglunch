@@ -1,6 +1,8 @@
 # main.py
-# '두근두근 급식실' 스트림릿 앱 (폰트와 제목 크기 변경 버전)
+# '두근두근 급식실' 스트림릿 앱 (서버 메모리 공유 + 인기/비인기 메뉴 버전)
 # 실행 방법(내 컴퓨터): streamlit run main.py
+
+import threading
 
 import streamlit as st
 
@@ -11,29 +13,24 @@ st.set_page_config(page_title="두근두근 급식실", page_icon="💙")
 st.markdown(
     """
 <style>
-/* ---------- 폰트 불러오기 ---------- */
-/* 구글 폰트에서 'Jua'(주아) 폰트를 가져옵니다. 둥글둥글한 느낌이에요. */
 @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
 
-/* 앱 전체 글자에 폰트 적용 */
 html, body, .stApp, .stApp p, .stApp div, .stApp span, .stApp button, .stApp h1, .stApp h2, .stApp h3 {
     font-family: 'Jua', sans-serif;
 }
 
 .stApp { background-color: #F0F7FF; }
 
-/* ---------- 제목: 폰트 크기 키우기 ---------- */
 h1 {
     color: #1E56A0;
     text-align: center;
-    font-size: 4rem !important;       /* 제목 글자 크기 (숫자를 바꿔 보세요) */
+    font-size: 4rem !important;
     font-weight: 400 !important;
     letter-spacing: 2px;
     text-shadow: 2px 3px 0 #D6E6FA;
 }
 h2, h3 { color: #2F6DB5; }
 
-/* 메뉴 이름 크기 */
 div[data-testid="stHorizontalBlock"] h3 {
     font-size: 1.8rem !important;
     font-weight: 400 !important;
@@ -42,7 +39,7 @@ div[data-testid="stHorizontalBlock"] h3 {
 .sub-title {
     text-align: center;
     color: #3A7BD5;
-    font-size: 1.6rem;                /* 부제목 크기 */
+    font-size: 1.6rem;
     margin-bottom: 1.5rem;
 }
 
@@ -105,6 +102,15 @@ div[data-testid="stHorizontalBlock"] h3 {
     animation: shine 3.5s ease-in-out infinite;
 }
 
+/* ---------- 오늘의 비인기 메뉴 카드 (회색빛, 조금 작게) ---------- */
+.unpopular-box {
+    background: linear-gradient(120deg, #5F6F82, #8A9BB0, #A3B1C2, #8A9BB0);
+    background-size: 300% 300%;
+    min-height: 200px;
+    padding: 40px 24px;
+}
+.unpopular-box .popular-name { font-size: 2.6rem; }
+
 .sparkle {
     position: absolute;
     font-size: 1.8rem;
@@ -153,7 +159,7 @@ div.stButton > button {
     border: none;
     border-radius: 20px;
     padding: 6px 18px;
-    font-size: 1.2rem;                /* 버튼 글자 크기 */
+    font-size: 1.2rem;
     box-shadow: 0 5px 0 #1E56A0;
     transition: transform 0.1s, box-shadow 0.1s, background-color 0.2s;
 }
@@ -203,27 +209,34 @@ menu_images = {
     "배추김치": "https://greatsong.github.io/screens/meal/d/5c64fa15e3.webp",
 }
 
-# 5. 하트 수와 싫어요 수를 저장할 공간 (처음 실행할 때만 0으로 시작)
-if "hearts" not in st.session_state:
-    st.session_state["hearts"] = {menu: 0 for menu in menu_images}
-if "dislikes" not in st.session_state:
-    st.session_state["dislikes"] = {menu: 0 for menu in menu_images}
+
+# 5. 모든 접속자가 함께 쓰는 서버 저장소 만들기
+# st.cache_resource: 서버에서 딱 한 번만 만들고, 모든 접속자가 같은 것을 공유합니다.
+# lock(자물쇠): 두 사람이 동시에 눌러도 숫자가 꼬이지 않게 한 명씩 차례로 처리합니다.
+@st.cache_resource
+def get_shared_votes():
+    return {
+        "hearts": {menu: 0 for menu in menu_images},
+        "dislikes": {menu: 0 for menu in menu_images},
+        "lock": threading.Lock(),
+    }
 
 
-# 6. 버튼을 눌렀을 때 실행될 함수들
-def add_heart(menu_name):
-    st.session_state["hearts"][menu_name] += 1
+votes = get_shared_votes()
 
 
-def add_dislike(menu_name):
-    st.session_state["dislikes"][menu_name] += 1
+# 6. 버튼을 눌렀을 때 실행될 함수
+def add_vote(menu_name, kind):
+    # with votes["lock"]: 자물쇠를 잡고 있는 동안 다른 사람은 기다립니다.
+    with votes["lock"]:
+        votes[kind][menu_name] += 1
 
 
-# 7. 오늘의 인기 메뉴 카드
-hearts = st.session_state["hearts"]
-dislikes = st.session_state["dislikes"]
-max_hearts = max(hearts.values())
+# 7. 현재 표 수 (모든 접속자의 표가 합쳐진 값)
+hearts = votes["hearts"]
+dislikes = votes["dislikes"]
 
+# 8. 오늘의 인기 메뉴 / 비인기 메뉴 카드
 sparkles = (
     '<span class="sparkle sp1">✨</span>'
     '<span class="sparkle sp2">⭐</span>'
@@ -231,10 +244,11 @@ sparkles = (
     '<span class="sparkle sp4">✨</span>'
 )
 
+# 인기 메뉴: 하트가 가장 많은 메뉴 (동점이면 모두 표시)
+max_hearts = max(hearts.values())
 if max_hearts > 0:
-    top_menus = [menu for menu, count in hearts.items() if count == max_hearts]
-    top_text = ", ".join(top_menus)
-    card_html = (
+    top_text = ", ".join(m for m, c in hearts.items() if c == max_hearts)
+    popular_html = (
         '<div class="popular-box">'
         + sparkles
         + '<div class="popular-label">🏆 오늘의 인기 메뉴 🏆</div>'
@@ -243,7 +257,7 @@ if max_hearts > 0:
         + "</div>"
     )
 else:
-    card_html = (
+    popular_html = (
         '<div class="popular-box">'
         + sparkles
         + '<div class="popular-label">🏆 오늘의 인기 메뉴 🏆</div>'
@@ -251,10 +265,34 @@ else:
         + '<div class="popular-count">하트를 눌러 주세요!</div>'
         + "</div>"
     )
+st.markdown(popular_html, unsafe_allow_html=True)
 
-st.markdown(card_html, unsafe_allow_html=True)
+# 비인기 메뉴: 싫어요가 가장 많은 메뉴 (동점이면 모두 표시)
+max_dislikes = max(dislikes.values())
+if max_dislikes > 0:
+    bottom_text = ", ".join(m for m, c in dislikes.items() if c == max_dislikes)
+    unpopular_html = (
+        '<div class="popular-box unpopular-box">'
+        + '<div class="popular-label">😢 오늘의 비인기 메뉴 😢</div>'
+        + f'<div class="popular-name">{bottom_text}</div>'
+        + f'<div class="popular-count">👎 {max_dislikes}</div>'
+        + "</div>"
+    )
+else:
+    unpopular_html = (
+        '<div class="popular-box unpopular-box">'
+        + '<div class="popular-label">😢 오늘의 비인기 메뉴 😢</div>'
+        + '<div class="popular-name">아직 없어요</div>'
+        + '<div class="popular-count">모두가 잘 먹어요!</div>'
+        + "</div>"
+    )
+st.markdown(unpopular_html, unsafe_allow_html=True)
 
-# 8. 메뉴를 한 줄씩 보여주기
+# 9. 다른 친구들의 표를 다시 불러오는 새로고침 버튼
+# 버튼을 누르면 화면이 다시 그려지면서 최신 숫자가 보입니다.
+st.button("🔄 다른 친구들의 표 새로고침", key="refresh")
+
+# 10. 메뉴를 한 줄씩 보여주기
 for menu, image_url in menu_images.items():
     col_img, col_name, col_heart, col_dislike = st.columns([1, 2, 1, 1])
 
@@ -268,14 +306,14 @@ for menu, image_url in menu_images.items():
         st.button(
             f"💙 {hearts[menu]}",
             key=f"heart_{menu}",
-            on_click=add_heart,
-            args=(menu,),
+            on_click=add_vote,
+            args=(menu, "hearts"),
         )
 
     with col_dislike:
         st.button(
             f"👎 {dislikes[menu]}",
             key=f"dislike_{menu}",
-            on_click=add_dislike,
-            args=(menu,),
+            on_click=add_vote,
+            args=(menu, "dislikes"),
         )

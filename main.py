@@ -1,5 +1,5 @@
 # main.py
-# '두근두근 급식실' 스트림릿 앱 (서버 메모리 공유 + 인기/비인기 메뉴 버전)
+# '두근두근 급식실' 스트림릿 앱 (서버 메모리 공유 + 인기/비인기 카드 한 줄 배치)
 # 실행 방법(내 컴퓨터): streamlit run main.py
 
 import threading
@@ -70,7 +70,7 @@ div[data-testid="stHorizontalBlock"] h3 {
     50%      { transform: scale(1.18); }
 }
 
-/* ---------- 오늘의 인기 메뉴 카드 ---------- */
+/* ---------- 오늘의 인기 메뉴 카드 (반쪽 너비용으로 크기 조정) ---------- */
 .popular-box {
     position: relative;
     overflow: hidden;
@@ -78,15 +78,15 @@ div[data-testid="stHorizontalBlock"] h3 {
     background-size: 300% 300%;
     animation: flow 6s ease infinite, float 3s ease-in-out infinite, glow 2.5s ease-in-out infinite;
     color: white;
-    padding: 70px 24px;
-    min-height: 300px;
+    padding: 30px 14px;
+    min-height: 240px;
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    border-radius: 28px;
+    border-radius: 24px;
     text-align: center;
-    margin-bottom: 2rem;
+    margin-bottom: 1.5rem;
     border: 3px solid rgba(255, 255, 255, 0.6);
 }
 
@@ -102,42 +102,42 @@ div[data-testid="stHorizontalBlock"] h3 {
     animation: shine 3.5s ease-in-out infinite;
 }
 
-/* ---------- 오늘의 비인기 메뉴 카드 (회색빛, 조금 작게) ---------- */
+/* ---------- 오늘의 비인기 메뉴 카드 (회색빛) ---------- */
 .unpopular-box {
     background: linear-gradient(120deg, #5F6F82, #8A9BB0, #A3B1C2, #8A9BB0);
     background-size: 300% 300%;
-    min-height: 200px;
-    padding: 40px 24px;
+    animation: flow 6s ease infinite, float 3s ease-in-out infinite;
+    box-shadow: 0 10px 30px rgba(95, 111, 130, 0.4);
 }
-.unpopular-box .popular-name { font-size: 2.6rem; }
 
 .sparkle {
     position: absolute;
-    font-size: 1.8rem;
+    font-size: 1.4rem;
     animation: twinkle 2s ease-in-out infinite;
 }
-.sp1 { top: 14%; left: 8%; }
-.sp2 { top: 18%; right: 9%; animation-delay: 0.6s; }
-.sp3 { bottom: 16%; left: 12%; animation-delay: 1.1s; }
-.sp4 { bottom: 14%; right: 8%; animation-delay: 1.6s; }
+.sp1 { top: 10%; left: 8%; }
+.sp2 { top: 12%; right: 9%; animation-delay: 0.6s; }
+.sp3 { bottom: 10%; left: 10%; animation-delay: 1.1s; }
+.sp4 { bottom: 10%; right: 8%; animation-delay: 1.6s; }
 
 .popular-label {
-    font-size: 1.6rem;
-    letter-spacing: 4px;
+    font-size: 1.2rem;
+    letter-spacing: 2px;
     opacity: 0.95;
-    margin-bottom: 14px;
+    margin-bottom: 10px;
 }
 .popular-name {
-    font-size: 3.4rem;
+    font-size: 2rem;
     font-weight: 400;
     text-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
     line-height: 1.3;
+    word-break: keep-all;
 }
 .popular-count {
-    margin-top: 18px;
-    font-size: 1.8rem;
+    margin-top: 14px;
+    font-size: 1.4rem;
     background-color: rgba(255, 255, 255, 0.25);
-    padding: 8px 26px;
+    padding: 6px 20px;
     border-radius: 30px;
     animation: beat 1.2s ease-in-out infinite;
 }
@@ -150,6 +150,14 @@ div[data-testid="stHorizontalBlock"] {
     border: 1px solid #D6E6FA;
     align-items: center;
     margin-bottom: 8px;
+}
+
+/* 인기/비인기 카드가 들어있는 줄은 흰색 배경 카드 모양을 없앰 */
+div[data-testid="stHorizontalBlock"]:has(.popular-box) {
+    background-color: transparent;
+    border: none;
+    padding: 0;
+    align-items: stretch;
 }
 
 /* ---------- 버튼 공통 + 눌리는 효과 ---------- */
@@ -227,7 +235,6 @@ votes = get_shared_votes()
 
 # 6. 버튼을 눌렀을 때 실행될 함수
 def add_vote(menu_name, kind):
-    # with votes["lock"]: 자물쇠를 잡고 있는 동안 다른 사람은 기다립니다.
     with votes["lock"]:
         votes[kind][menu_name] += 1
 
@@ -236,7 +243,7 @@ def add_vote(menu_name, kind):
 hearts = votes["hearts"]
 dislikes = votes["dislikes"]
 
-# 8. 오늘의 인기 메뉴 / 비인기 메뉴 카드
+# 8. 오늘의 인기 메뉴 / 비인기 메뉴 카드 만들기
 sparkles = (
     '<span class="sparkle sp1">✨</span>'
     '<span class="sparkle sp2">⭐</span>'
@@ -265,7 +272,6 @@ else:
         + '<div class="popular-count">하트를 눌러 주세요!</div>'
         + "</div>"
     )
-st.markdown(popular_html, unsafe_allow_html=True)
 
 # 비인기 메뉴: 싫어요가 가장 많은 메뉴 (동점이면 모두 표시)
 max_dislikes = max(dislikes.values())
@@ -286,13 +292,18 @@ else:
         + '<div class="popular-count">모두가 잘 먹어요!</div>'
         + "</div>"
     )
-st.markdown(unpopular_html, unsafe_allow_html=True)
 
-# 9. 다른 친구들의 표를 다시 불러오는 새로고침 버튼
-# 버튼을 누르면 화면이 다시 그려지면서 최신 숫자가 보입니다.
+# 9. 두 카드를 한 줄에 나란히 보여주기 (st.columns로 화면을 좌우 두 칸으로 나눔)
+card_left, card_right = st.columns(2)
+with card_left:
+    st.markdown(popular_html, unsafe_allow_html=True)
+with card_right:
+    st.markdown(unpopular_html, unsafe_allow_html=True)
+
+# 10. 다른 친구들의 표를 다시 불러오는 새로고침 버튼
 st.button("🔄 다른 친구들의 표 새로고침", key="refresh")
 
-# 10. 메뉴를 한 줄씩 보여주기
+# 11. 메뉴를 한 줄씩 보여주기
 for menu, image_url in menu_images.items():
     col_img, col_name, col_heart, col_dislike = st.columns([1, 2, 1, 1])
 

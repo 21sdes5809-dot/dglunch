@@ -289,4 +289,174 @@ def add_vote(menu_name, kind):
 
 def add_comment(menu_name, nickname, text):
     kst = timezone(timedelta(hours=9))
-    now = datetime.now(kst).strftime("%H:%
+    now = datetime.now(kst).strftime("%H:%M")
+    with votes["lock"]:
+        votes["comments"][menu_name].append(
+            {"nick": nickname, "text": text, "time": now}
+        )
+
+
+def toggle_expand(menu_name):
+    # 펼침 상태를 반대로 바꿈 (True ↔ False)
+    st.session_state["expanded"][menu_name] = not st.session_state["expanded"][menu_name]
+
+
+def escape_html(s):
+    # < > & 기호가 HTML로 해석되지 않게 바꿔 줌
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def comment_html(c, old=False):
+    # 댓글 하나를 보기 좋은 상자(HTML)로 만들어 줌
+    css = "comment-item comment-old" if old else "comment-item"
+    return (
+        f'<div class="{css}">'
+        f'<span class="comment-nick">{escape_html(c["nick"])}</span>'
+        f'<span class="comment-time">{c["time"]}</span><br>{escape_html(c["text"])}'
+        "</div>"
+    )
+
+
+# 7. 현재 표 수 (모든 접속자의 표가 합쳐진 값)
+hearts = votes["hearts"]
+dislikes = votes["dislikes"]
+
+# 8. 오늘의 인기 메뉴 / 비인기 메뉴 카드 만들기
+sparkles = (
+    '<span class="sparkle sp1">✨</span>'
+    '<span class="sparkle sp2">⭐</span>'
+    '<span class="sparkle sp3">⭐</span>'
+    '<span class="sparkle sp4">✨</span>'
+)
+
+max_hearts = max(hearts.values())
+if max_hearts > 0:
+    top_text = ", ".join(m for m, c in hearts.items() if c == max_hearts)
+    popular_html = (
+        '<div class="popular-box">'
+        + sparkles
+        + '<div class="popular-label">🏆 오늘의 인기 메뉴 🏆</div>'
+        + f'<div class="popular-name">{top_text}</div>'
+        + f'<div class="popular-count">💙 {max_hearts}</div>'
+        + "</div>"
+    )
+else:
+    popular_html = (
+        '<div class="popular-box">'
+        + sparkles
+        + '<div class="popular-label">🏆 오늘의 인기 메뉴 🏆</div>'
+        + '<div class="popular-name">아직 없어요</div>'
+        + '<div class="popular-count">하트를 눌러 주세요!</div>'
+        + "</div>"
+    )
+
+max_dislikes = max(dislikes.values())
+if max_dislikes > 0:
+    bottom_text = ", ".join(m for m, c in dislikes.items() if c == max_dislikes)
+    unpopular_html = (
+        '<div class="popular-box unpopular-box">'
+        + '<div class="popular-label">😢 오늘의 비인기 메뉴 😢</div>'
+        + f'<div class="popular-name">{bottom_text}</div>'
+        + f'<div class="popular-count">👎 {max_dislikes}</div>'
+        + "</div>"
+    )
+else:
+    unpopular_html = (
+        '<div class="popular-box unpopular-box">'
+        + '<div class="popular-label">😢 오늘의 비인기 메뉴 😢</div>'
+        + '<div class="popular-name">아직 없어요</div>'
+        + '<div class="popular-count">모두가 잘 먹어요!</div>'
+        + "</div>"
+    )
+
+# 9. 두 카드를 한 줄에 나란히 보여주기
+card_left, card_right = st.columns(2)
+with card_left:
+    st.markdown(popular_html, unsafe_allow_html=True)
+with card_right:
+    st.markdown(unpopular_html, unsafe_allow_html=True)
+
+# 10. 다른 친구들의 표와 댓글을 다시 불러오는 새로고침 버튼
+st.button("🔄 다른 친구들의 표·댓글 새로고침", key="refresh")
+
+# 11. 메뉴를 한 줄씩 보여주기 (+ 줄 아래에 댓글 칸)
+for menu, image_url in menu_images.items():
+    col_img, col_name, col_heart, col_dislike = st.columns([1, 2, 1, 1])
+
+    with col_img:
+        st.image(image_url, width=100)
+
+    with col_name:
+        st.write(f"### {menu}")
+
+    with col_heart:
+        st.button(
+            f"💙 {hearts[menu]}",
+            key=f"heart_{menu}",
+            on_click=add_vote,
+            args=(menu, "hearts"),
+        )
+
+    with col_dislike:
+        st.button(
+            f"👎 {dislikes[menu]}",
+            key=f"dislike_{menu}",
+            on_click=add_vote,
+            args=(menu, "dislikes"),
+        )
+
+    # ----- 댓글 칸 -----
+    menu_comments = votes["comments"][menu]
+    total = len(menu_comments)
+
+    with st.expander(f"💬 댓글 {total}개"):
+        if total == 0:
+            st.caption("아직 댓글이 없어요. 첫 댓글을 남겨 보세요!")
+        else:
+            # 최신 댓글이 앞에 오도록 뒤집은 리스트를 만듦
+            newest_first = list(reversed(menu_comments))
+            recent = newest_first[:SHOW_RECENT]   # 최신 3개
+            older = newest_first[SHOW_RECENT:]    # 나머지(이전 댓글)
+
+            # (1) 최신 댓글 3개는 항상 보여 주기
+            for c in recent:
+                st.markdown(comment_html(c), unsafe_allow_html=True)
+
+            # (2) 이전 댓글이 있을 때만 펼치기/접기 버튼과 목록 보여주기
+            if older:
+                is_open = st.session_state["expanded"][menu]
+                label = (
+                    "▲ 이전 댓글 접기"
+                    if is_open
+                    else f"▼ 이전 댓글 {len(older)}개 펼치기"
+                )
+                st.button(
+                    label,
+                    key=f"toggle_{menu}",   # toggle_ 로 시작해야 연한 파랑 CSS가 적용돼요
+                    on_click=toggle_expand,
+                    args=(menu,),
+                )
+                if is_open:
+                    for c in older:
+                        st.markdown(comment_html(c, old=True), unsafe_allow_html=True)
+
+        # (3) 댓글 쓰기: 닉네임과 내용을 입력하는 폼
+        with st.form(key=f"form_{menu}", clear_on_submit=True):
+            nickname = st.text_input(
+                "닉네임", max_chars=MAX_NICK, key=f"nick_{menu}",
+                placeholder="예: 급식왕",
+            )
+            text = st.text_input(
+                "댓글", max_chars=MAX_COMMENT, key=f"text_{menu}",
+                placeholder="이 메뉴에 대한 생각을 적어 보세요",
+            )
+            submitted = st.form_submit_button("댓글 등록")
+
+        if submitted:
+            nickname = nickname.strip()
+            text = text.strip()
+            if not nickname or not text:
+                st.warning("닉네임과 댓글을 모두 입력해 주세요.")
+            else:
+                add_comment(menu, nickname, text)
+                st.rerun()

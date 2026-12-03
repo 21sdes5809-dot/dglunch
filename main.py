@@ -1,8 +1,9 @@
 # main.py
-# '두근두근 급식실' 스트림릿 앱 (서버 메모리 공유 + 인기/비인기 카드 한 줄 배치)
+# '두근두근 급식실' 스트림릿 앱 (서버 메모리 공유 + 인기/비인기 카드 + 댓글 펼치기/접기)
 # 실행 방법(내 컴퓨터): streamlit run main.py
 
 import threading
+from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
@@ -70,7 +71,7 @@ div[data-testid="stHorizontalBlock"] h3 {
     50%      { transform: scale(1.18); }
 }
 
-/* ---------- 오늘의 인기 메뉴 카드 (반쪽 너비용으로 크기 조정) ---------- */
+/* ---------- 오늘의 인기 메뉴 카드 ---------- */
 .popular-box {
     position: relative;
     overflow: hidden;
@@ -161,7 +162,8 @@ div[data-testid="stHorizontalBlock"]:has(.popular-box) {
 }
 
 /* ---------- 버튼 공통 + 눌리는 효과 ---------- */
-div.stButton > button {
+div.stButton > button,
+div[data-testid="stFormSubmitButton"] > button {
     background-color: #3A7BD5;
     color: white;
     border: none;
@@ -171,12 +173,14 @@ div.stButton > button {
     box-shadow: 0 5px 0 #1E56A0;
     transition: transform 0.1s, box-shadow 0.1s, background-color 0.2s;
 }
-div.stButton > button:hover {
+div.stButton > button:hover,
+div[data-testid="stFormSubmitButton"] > button:hover {
     background-color: #5FA8F5;
     color: white;
     transform: translateY(-3px);
 }
-div.stButton > button:active {
+div.stButton > button:active,
+div[data-testid="stFormSubmitButton"] > button:active {
     background-color: #1E56A0;
     color: white;
     transform: translateY(5px) scale(0.92);
@@ -195,6 +199,42 @@ div.stButton > button:active {
     background-color: #5F6F82;
     box-shadow: 0 0 0 #5F6F82;
 }
+
+/* ---------- 댓글 펼치기/접기 버튼: 작고 연한 파랑 ---------- */
+[class*="st-key-toggle_"] button {
+    background-color: #D6E6FA;
+    color: #1E56A0;
+    box-shadow: 0 3px 0 #A9C8EE;
+    font-size: 1rem;
+    padding: 4px 14px;
+}
+[class*="st-key-toggle_"] button:hover {
+    background-color: #C2DAF7;
+    color: #1E56A0;
+}
+[class*="st-key-toggle_"] button:active {
+    background-color: #A9C8EE;
+    color: #1E56A0;
+    box-shadow: 0 0 0 #A9C8EE;
+}
+
+/* ---------- 댓글 영역 ---------- */
+.comment-item {
+    background-color: #EAF3FF;
+    border-left: 4px solid #3A7BD5;
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    font-size: 1.1rem;
+    color: #1E3A5F;
+    word-break: break-all;
+}
+.comment-old {
+    background-color: #F4F8FD;
+    border-left-color: #A9C8EE;
+}
+.comment-nick { color: #1E56A0; font-weight: bold; }
+.comment-time { color: #8A9BB0; font-size: 0.85rem; margin-left: 6px; }
 
 img { border-radius: 12px; }
 </style>
@@ -217,114 +257,36 @@ menu_images = {
     "배추김치": "https://greatsong.github.io/screens/meal/d/5c64fa15e3.webp",
 }
 
+# 댓글 설정값
+MAX_NICK = 10        # 닉네임 최대 글자 수
+MAX_COMMENT = 100    # 댓글 최대 글자 수
+SHOW_RECENT = 3      # 처음에 보여 줄 최신 댓글 개수
+
 
 # 5. 모든 접속자가 함께 쓰는 서버 저장소 만들기
-# st.cache_resource: 서버에서 딱 한 번만 만들고, 모든 접속자가 같은 것을 공유합니다.
-# lock(자물쇠): 두 사람이 동시에 눌러도 숫자가 꼬이지 않게 한 명씩 차례로 처리합니다.
 @st.cache_resource
 def get_shared_votes():
     return {
         "hearts": {menu: 0 for menu in menu_images},
         "dislikes": {menu: 0 for menu in menu_images},
+        "comments": {menu: [] for menu in menu_images},
         "lock": threading.Lock(),
     }
 
 
 votes = get_shared_votes()
 
+# 5-1. 메뉴별 '이전 댓글 펼침 여부'를 접속자마다 따로 기억하기 (처음엔 모두 접힘)
+if "expanded" not in st.session_state:
+    st.session_state["expanded"] = {menu: False for menu in menu_images}
 
-# 6. 버튼을 눌렀을 때 실행될 함수
+
+# 6. 버튼을 눌렀을 때 실행될 함수들
 def add_vote(menu_name, kind):
     with votes["lock"]:
         votes[kind][menu_name] += 1
 
 
-# 7. 현재 표 수 (모든 접속자의 표가 합쳐진 값)
-hearts = votes["hearts"]
-dislikes = votes["dislikes"]
-
-# 8. 오늘의 인기 메뉴 / 비인기 메뉴 카드 만들기
-sparkles = (
-    '<span class="sparkle sp1">✨</span>'
-    '<span class="sparkle sp2">⭐</span>'
-    '<span class="sparkle sp3">⭐</span>'
-    '<span class="sparkle sp4">✨</span>'
-)
-
-# 인기 메뉴: 하트가 가장 많은 메뉴 (동점이면 모두 표시)
-max_hearts = max(hearts.values())
-if max_hearts > 0:
-    top_text = ", ".join(m for m, c in hearts.items() if c == max_hearts)
-    popular_html = (
-        '<div class="popular-box">'
-        + sparkles
-        + '<div class="popular-label">🏆 오늘의 인기 메뉴 🏆</div>'
-        + f'<div class="popular-name">{top_text}</div>'
-        + f'<div class="popular-count">💙 {max_hearts}</div>'
-        + "</div>"
-    )
-else:
-    popular_html = (
-        '<div class="popular-box">'
-        + sparkles
-        + '<div class="popular-label">🏆 오늘의 인기 메뉴 🏆</div>'
-        + '<div class="popular-name">아직 없어요</div>'
-        + '<div class="popular-count">하트를 눌러 주세요!</div>'
-        + "</div>"
-    )
-
-# 비인기 메뉴: 싫어요가 가장 많은 메뉴 (동점이면 모두 표시)
-max_dislikes = max(dislikes.values())
-if max_dislikes > 0:
-    bottom_text = ", ".join(m for m, c in dislikes.items() if c == max_dislikes)
-    unpopular_html = (
-        '<div class="popular-box unpopular-box">'
-        + '<div class="popular-label">😢 오늘의 비인기 메뉴 😢</div>'
-        + f'<div class="popular-name">{bottom_text}</div>'
-        + f'<div class="popular-count">👎 {max_dislikes}</div>'
-        + "</div>"
-    )
-else:
-    unpopular_html = (
-        '<div class="popular-box unpopular-box">'
-        + '<div class="popular-label">😢 오늘의 비인기 메뉴 😢</div>'
-        + '<div class="popular-name">아직 없어요</div>'
-        + '<div class="popular-count">모두가 잘 먹어요!</div>'
-        + "</div>"
-    )
-
-# 9. 두 카드를 한 줄에 나란히 보여주기 (st.columns로 화면을 좌우 두 칸으로 나눔)
-card_left, card_right = st.columns(2)
-with card_left:
-    st.markdown(popular_html, unsafe_allow_html=True)
-with card_right:
-    st.markdown(unpopular_html, unsafe_allow_html=True)
-
-# 10. 다른 친구들의 표를 다시 불러오는 새로고침 버튼
-st.button("🔄 다른 친구들의 표 새로고침", key="refresh")
-
-# 11. 메뉴를 한 줄씩 보여주기
-for menu, image_url in menu_images.items():
-    col_img, col_name, col_heart, col_dislike = st.columns([1, 2, 1, 1])
-
-    with col_img:
-        st.image(image_url, width=100)
-
-    with col_name:
-        st.write(f"### {menu}")
-
-    with col_heart:
-        st.button(
-            f"💙 {hearts[menu]}",
-            key=f"heart_{menu}",
-            on_click=add_vote,
-            args=(menu, "hearts"),
-        )
-
-    with col_dislike:
-        st.button(
-            f"👎 {dislikes[menu]}",
-            key=f"dislike_{menu}",
-            on_click=add_vote,
-            args=(menu, "dislikes"),
-        )
+def add_comment(menu_name, nickname, text):
+    kst = timezone(timedelta(hours=9))
+    now = datetime.now(kst).strftime("%H:%

@@ -1,5 +1,5 @@
 # main.py
-# '두근두근 급식실' 스트림릿 앱 (큰 인기 메뉴 카드 + 눌림 효과 + 싫어요 버튼)
+# '두근두근 급식실' 스트림릿 앱 (폰트와 제목 크기 변경 버전)
 # 실행 방법(내 컴퓨터): streamlit run main.py
 
 import streamlit as st
@@ -11,51 +11,69 @@ st.set_page_config(page_title="두근두근 급식실", page_icon="💙")
 st.markdown(
     """
 <style>
+/* ---------- 폰트 불러오기 ---------- */
+/* 구글 폰트에서 'Jua'(주아) 폰트를 가져옵니다. 둥글둥글한 느낌이에요. */
+@import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
+
+/* 앱 전체 글자에 폰트 적용 */
+html, body, .stApp, .stApp p, .stApp div, .stApp span, .stApp button, .stApp h1, .stApp h2, .stApp h3 {
+    font-family: 'Jua', sans-serif;
+}
+
 .stApp { background-color: #F0F7FF; }
-h1 { color: #1E56A0; text-align: center; }
+
+/* ---------- 제목: 폰트 크기 키우기 ---------- */
+h1 {
+    color: #1E56A0;
+    text-align: center;
+    font-size: 4rem !important;       /* 제목 글자 크기 (숫자를 바꿔 보세요) */
+    font-weight: 400 !important;
+    letter-spacing: 2px;
+    text-shadow: 2px 3px 0 #D6E6FA;
+}
 h2, h3 { color: #2F6DB5; }
+
+/* 메뉴 이름 크기 */
+div[data-testid="stHorizontalBlock"] h3 {
+    font-size: 1.8rem !important;
+    font-weight: 400 !important;
+}
 
 .sub-title {
     text-align: center;
     color: #3A7BD5;
-    font-size: 1.2rem;
+    font-size: 1.6rem;                /* 부제목 크기 */
     margin-bottom: 1.5rem;
 }
 
 /* ---------- 애니메이션 정의 ---------- */
-/* 배경 그라데이션이 흐르는 효과 */
 @keyframes flow {
     0%   { background-position: 0% 50%; }
     50%  { background-position: 100% 50%; }
     100% { background-position: 0% 50%; }
 }
-/* 카드가 둥실둥실 떠다니는 효과 */
 @keyframes float {
     0%, 100% { transform: translateY(0px); }
     50%      { transform: translateY(-8px); }
 }
-/* 빛이 지나가는 효과 */
 @keyframes shine {
     0%   { left: -60%; }
     100% { left: 140%; }
 }
-/* 빛나는 테두리(숨쉬는 느낌) 효과 */
 @keyframes glow {
     0%, 100% { box-shadow: 0 10px 30px rgba(30, 86, 160, 0.40); }
     50%      { box-shadow: 0 16px 50px rgba(95, 168, 245, 0.85); }
 }
-/* 반짝이 장식이 깜빡이는 효과 */
 @keyframes twinkle {
     0%, 100% { opacity: 0.2; transform: scale(0.8); }
     50%      { opacity: 1;   transform: scale(1.3); }
 }
-/* 하트 수가 콩콩 뛰는 효과 */
 @keyframes beat {
     0%, 100% { transform: scale(1); }
     50%      { transform: scale(1.18); }
 }
 
-/* ---------- 오늘의 인기 메뉴 카드 (크게!) ---------- */
+/* ---------- 오늘의 인기 메뉴 카드 ---------- */
 .popular-box {
     position: relative;
     overflow: hidden;
@@ -63,8 +81,8 @@ h2, h3 { color: #2F6DB5; }
     background-size: 300% 300%;
     animation: flow 6s ease infinite, float 3s ease-in-out infinite, glow 2.5s ease-in-out infinite;
     color: white;
-    padding: 70px 24px;          /* 위아래 여백을 크게 */
-    min-height: 300px;           /* 카드 최소 높이를 크게 */
+    padding: 70px 24px;
+    min-height: 300px;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -75,7 +93,6 @@ h2, h3 { color: #2F6DB5; }
     border: 3px solid rgba(255, 255, 255, 0.6);
 }
 
-/* 지나가는 빛 */
 .popular-box::after {
     content: "";
     position: absolute;
@@ -88,7 +105,6 @@ h2, h3 { color: #2F6DB5; }
     animation: shine 3.5s ease-in-out infinite;
 }
 
-/* 모서리 반짝이 장식 */
 .sparkle {
     position: absolute;
     font-size: 1.8rem;
@@ -100,20 +116,20 @@ h2, h3 { color: #2F6DB5; }
 .sp4 { bottom: 14%; right: 8%; animation-delay: 1.6s; }
 
 .popular-label {
-    font-size: 1.4rem;
+    font-size: 1.6rem;
     letter-spacing: 4px;
     opacity: 0.95;
     margin-bottom: 14px;
 }
 .popular-name {
-    font-size: 3rem;
-    font-weight: 800;
+    font-size: 3.4rem;
+    font-weight: 400;
     text-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
     line-height: 1.3;
 }
 .popular-count {
     margin-top: 18px;
-    font-size: 1.6rem;
+    font-size: 1.8rem;
     background-color: rgba(255, 255, 255, 0.25);
     padding: 8px 26px;
     border-radius: 30px;
@@ -137,17 +153,15 @@ div.stButton > button {
     border: none;
     border-radius: 20px;
     padding: 6px 18px;
-    font-weight: bold;
-    box-shadow: 0 5px 0 #1E56A0;       /* 아래쪽 두께감 */
+    font-size: 1.2rem;                /* 버튼 글자 크기 */
+    box-shadow: 0 5px 0 #1E56A0;
     transition: transform 0.1s, box-shadow 0.1s, background-color 0.2s;
 }
-/* 마우스를 올리면 살짝 떠오름 */
 div.stButton > button:hover {
     background-color: #5FA8F5;
     color: white;
     transform: translateY(-3px);
 }
-/* 누르는 동안 푹 눌림 */
 div.stButton > button:active {
     background-color: #1E56A0;
     color: white;
@@ -155,7 +169,7 @@ div.stButton > button:active {
     box-shadow: 0 0 0 #1E56A0;
 }
 
-/* ---------- 싫어요 버튼: 회색 계열로 구분 ---------- */
+/* ---------- 싫어요 버튼: 회색 계열 ---------- */
 [class*="st-key-dislike_"] button {
     background-color: #8A9BB0;
     box-shadow: 0 5px 0 #5F6F82;
@@ -206,7 +220,6 @@ def add_dislike(menu_name):
 
 
 # 7. 오늘의 인기 메뉴 카드
-# (HTML은 들여쓰기 없이 한 줄로 만들어야 화면에 글자로 깨져 보이지 않습니다.)
 hearts = st.session_state["hearts"]
 dislikes = st.session_state["dislikes"]
 max_hearts = max(hearts.values())
@@ -219,7 +232,6 @@ sparkles = (
 )
 
 if max_hearts > 0:
-    # 하트가 가장 많은 메뉴 찾기 (동점이면 모두 표시)
     top_menus = [menu for menu, count in hearts.items() if count == max_hearts]
     top_text = ", ".join(top_menus)
     card_html = (
@@ -244,7 +256,6 @@ st.markdown(card_html, unsafe_allow_html=True)
 
 # 8. 메뉴를 한 줄씩 보여주기
 for menu, image_url in menu_images.items():
-    # 네 칸: 그림 / 메뉴 이름 / 하트 버튼 / 싫어요 버튼
     col_img, col_name, col_heart, col_dislike = st.columns([1, 2, 1, 1])
 
     with col_img:
@@ -264,7 +275,7 @@ for menu, image_url in menu_images.items():
     with col_dislike:
         st.button(
             f"👎 {dislikes[menu]}",
-            key=f"dislike_{menu}",   # key가 dislike_로 시작해야 회색 CSS가 적용돼요
+            key=f"dislike_{menu}",
             on_click=add_dislike,
             args=(menu,),
         )

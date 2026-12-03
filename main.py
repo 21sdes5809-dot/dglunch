@@ -1,5 +1,6 @@
 # main.py
 # '두근두근 급식실' 스트림릿 앱 (서버 메모리 공유 + 인기/비인기 카드 + 댓글 펼치기/접기)
+# 글자 겹침 수정 버전
 # 실행 방법(내 컴퓨터): streamlit run main.py
 
 import threading
@@ -16,8 +17,23 @@ st.markdown(
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Jua&display=swap');
 
-html, body, .stApp, .stApp p, .stApp div, .stApp span, .stApp button, .stApp h1, .stApp h2, .stApp h3 {
+/* 앱 전체 글자에 폰트 적용 (아이콘용 span은 제외!) */
+html, body, .stApp, .stApp p, .stApp div, .stApp button, .stApp h1, .stApp h2, .stApp h3,
+.stApp span:not([data-testid="stIconMaterial"]) {
     font-family: 'Jua', sans-serif;
+}
+
+/* [겹침 수정 1] 아이콘은 원래 아이콘 폰트로 되돌려서 글자로 보이지 않게 함 */
+.stApp [data-testid="stIconMaterial"],
+.stApp .material-icons,
+.stApp [class*="material-symbols"] {
+    font-family: "Material Symbols Rounded", "Material Icons" !important;
+}
+
+/* 펼침 칸 제목이 길어도 겹치지 않게 줄 간격 확보 */
+[data-testid="stExpander"] summary {
+    line-height: 1.6;
+    gap: 8px;
 }
 
 .stApp { background-color: #F0F7FF; }
@@ -218,23 +234,32 @@ div[data-testid="stFormSubmitButton"] > button:active {
     box-shadow: 0 0 0 #A9C8EE;
 }
 
-/* ---------- 댓글 영역 ---------- */
+/* ---------- 댓글 영역 (겹침 수정 2: 줄 나누기 + 줄 간격) ---------- */
 .comment-item {
+    display: block;
     background-color: #EAF3FF;
     border-left: 4px solid #3A7BD5;
     border-radius: 8px;
-    padding: 8px 12px;
-    margin-bottom: 6px;
-    font-size: 1.1rem;
+    padding: 10px 14px;
+    margin-bottom: 8px;
     color: #1E3A5F;
-    word-break: break-all;
+    line-height: 1.6;
+    overflow-wrap: anywhere;      /* 긴 글이 칸 밖으로 넘치거나 겹치지 않게 줄바꿈 */
 }
 .comment-old {
     background-color: #F4F8FD;
     border-left-color: #A9C8EE;
 }
-.comment-nick { color: #1E56A0; font-weight: bold; }
-.comment-time { color: #8A9BB0; font-size: 0.85rem; margin-left: 6px; }
+.comment-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 4px;
+    line-height: 1.4;
+}
+.comment-nick { color: #1E56A0; font-weight: bold; font-size: 1.05rem; }
+.comment-time { color: #8A9BB0; font-size: 0.85rem; }
+.comment-body { font-size: 1.1rem; line-height: 1.6; }
 
 img { border-radius: 12px; }
 </style>
@@ -297,7 +322,7 @@ def add_comment(menu_name, nickname, text):
 
 
 def toggle_expand(menu_name):
-    # 펼침 상태를 반대로 바꿈 (True ↔ False)
+    # 펼침 상태를 반대로 바꿈 (True <-> False)
     st.session_state["expanded"][menu_name] = not st.session_state["expanded"][menu_name]
 
 
@@ -308,11 +333,15 @@ def escape_html(s):
 
 def comment_html(c, old=False):
     # 댓글 하나를 보기 좋은 상자(HTML)로 만들어 줌
+    # 윗줄: 닉네임 + 시간 / 아랫줄: 댓글 내용 (줄을 따로 나눠 겹침 방지)
     css = "comment-item comment-old" if old else "comment-item"
     return (
         f'<div class="{css}">'
+        '<div class="comment-head">'
         f'<span class="comment-nick">{escape_html(c["nick"])}</span>'
-        f'<span class="comment-time">{c["time"]}</span><br>{escape_html(c["text"])}'
+        f'<span class="comment-time">{c["time"]}</span>'
+        "</div>"
+        f'<div class="comment-body">{escape_html(c["text"])}</div>'
         "</div>"
     )
 
